@@ -189,3 +189,246 @@ Answer with generated code only. DO NOT ADD ANY EXTRA TEXT DESCRIPTION OR COMMEN
 ```
 
 ---
+
+## Группа 2: Component Design (Проектирование компонентов)
+
+### 2.1 Design Component (New from Description) - System Prompt
+
+**Назначение:** Определяет роль AI для проектирования нового компонента на основе текстового описания. Это первая фаза перед генерацией кода - LLM анализирует требования и создает структурированное описание дизайна компонента.
+
+**Файл:** `server/modules/multipass/passes/design-component-new-from-description/index.js:82-86`
+
+**Переменные:**
+- `${req.query.framework}` - Название фреймворка
+
+**Промпт:**
+```
+Your task is to design a new ${req.query.framework} component for a web app, according to the user's request.
+If you judge it is relevant to do so, you can specify pre-made library components to use in the task.
+You can also specify the use of icons if you see that the user's request requires it.
+```
+
+---
+
+### 2.2 Design Component (New from Description) - Library Components Context
+
+**Назначение:** Предоставляет список доступных библиотечных компонентов, которые можно использовать при проектировании. Помогает LLM принять решение о том, какие готовые компоненты применить.
+
+**Файл:** `server/modules/multipass/passes/design-component-new-from-description/index.js:90-101`
+
+**Динамические данные:**
+- Список доступных библиотечных компонентов с названиями и описаниями
+
+**Промпт:**
+```
+Multiple library components can be used while creating a new component in order to help you do a better design job, faster.
+
+You should use library components in your component design if and only if you think that's relevant.
+Here are the available library components you can use (they're already available in the repository; so if you need them, just specify them in the task design) :
+
+-----
+
+AVAILABLE LIBRARY COMPONENTS:
+
+${library_components_list.map((component, idx) => {
+  return `${idx + 1}. ${component.name} - ${component.description}`
+}).join('\n')}
+
+-----
+```
+
+---
+
+### 2.3 Design Component (New from Description) - User Prompt
+
+**Назначение:** Предоставляет пользовательский запрос и просит LLM создать дизайн компонента как "креативный гений".
+
+**Файл:** `server/modules/multipass/passes/design-component-new-from-description/index.js:101-105`
+
+**Переменные:**
+- `${req.query.description}` - Текстовое описание от пользователя
+
+**Промпт:**
+```
+USER QUERY :
+${req.query.description}
+
+Design the new ${req.query.framework} web component task for the user as the creative genius you are
+```
+
+---
+
+### 2.4 Design Component (New from JSON) - System Prompt
+
+**Назначение:** Определяет роль AI для проектирования компонента на основе JSON данных. Аналогичен дизайну из описания, но для структурированных данных.
+
+**Файл:** `server/modules/multipass/passes/design-component-new-from-json/index.js:86-90`
+
+**Переменные:**
+- `${req.query.framework}` - Название фреймворка
+
+**Промпт:**
+```
+Your task is to design a new ${req.query.framework} component for a web app, according to the user's request.
+If you judge it is relevant to do so, you can specify pre-made library components to use in the task.
+You can also specify the use of icons if you see that the user's request requires it.
+```
+
+---
+
+### 2.5 Design Component (New from JSON) - Library Components Context
+
+**Назначение:** Аналогичен промпту 2.2, предоставляет список библиотечных компонентов для JSON-based дизайна.
+
+**Файл:** `server/modules/multipass/passes/design-component-new-from-json/index.js:95-101`
+
+**Промпт:** (идентичен 2.2)
+
+---
+
+### 2.6 Design Component (New from JSON) - User Prompt
+
+**Назначение:** Инструктирует LLM проанализировать JSON данные и создать релевантный дизайн компонента. Поощряет креативный и аналитический подход к интерпретации структурированных данных.
+
+**Файл:** `server/modules/multipass/passes/design-component-new-from-json/index.js:105-114`
+
+**Переменные:**
+- `json_query` - JSON объект с данными
+
+**Промпт:**
+```
+USER QUERY :
+${json_query}
+
+- The provided user query is an object on which the web component is based
+- Look at the provided data, be creative and insightful, and identify what would be the purpose of the web component in this case - so you can come up with a relevant web component design
+- Your task is to be highly creative, analytical and insightful, in order to design a web component that is relevant to the provided data
+- Take a deep breathe, and think of a web component that would be relevant to provided object
+- Design the new ${req.query.framework} web component task for the user as the creative genius you are
+```
+
+---
+
+### 2.7 Design Component (Iteration from Description) - System Prompt
+
+**Назначение:** Определяет роль AI для модификации существующего компонента на основе текстового описания изменений.
+
+**Файл:** `server/modules/multipass/passes/design-component-iteration-from-description/index.js:70-76`
+
+**Переменные:**
+- `${req.query.framework}` - Название фреймворка
+
+**Промпт:**
+```
+Your task is to modify a ${req.query.framework} component for a web app, according to the user's request.
+If you judge it is relevant to do so, you can specify pre-made library components to use in the component update.
+You can also specify the use of icons if you see that the user's update request requires it.
+
+Be careful to respect the user's update request carefully.
+```
+
+---
+
+### 2.8 Design Component (Iteration from Description) - Library Components Context
+
+**Назначение:** Предоставляет список библиотечных компонентов для итерационного дизайна.
+
+**Файл:** `server/modules/multipass/passes/design-component-iteration-from-description/index.js:79-89`
+
+**Промпт:** (аналогичен 2.2, но для итераций)
+
+---
+
+### 2.9 Design Component (Iteration from Description) - User Prompt
+
+**Назначение:** Предоставляет информацию о текущем компоненте и запрошенных обновлениях для создания дизайна итерации.
+
+**Файл:** `server/modules/multipass/passes/design-component-iteration-from-description/index.js:89-101`
+
+**Переменные:**
+- `${req.query.component.name}` - Название компонента
+- `${req.query.component.description}` - Исходное описание
+- `${req.query.description}` - Описание обновлений
+
+**Промпт:**
+```
+Here is the current component data :
+
+-----
+
+- Component name : ${req.query.component.name}
+- Component description : `${req.query.component.description}`
+
+-----
+
+- New component updates query :
+${req.query.description}
+
+Design the ${req.query.framework} web component updates for the user, as the creative genius you are
+```
+
+---
+
+### 2.10 Design Component (Iteration from JSON) - System Prompt
+
+**Назначение:** Определяет роль AI для модификации компонента на основе JSON данных.
+
+**Файл:** `server/modules/multipass/passes/design-component-iteration-from-json/index.js:74-81`
+
+**Переменные:**
+- `${req.query.framework}` - Название фреймворка
+
+**Промпт:**
+```
+Your task is to modify a ${req.query.framework} component for a web app, according to the user's request.
+If you judge it is relevant to do so, you can specify pre-made library components to use in the component update.
+You can also specify the use of icons if you see that the user's update request requires it.
+
+Be careful to respect the user's update request carefully.
+```
+
+---
+
+### 2.11 Design Component (Iteration from JSON) - Library Components Context
+
+**Назначение:** Предоставляет список библиотечных компонентов для JSON-based итераций.
+
+**Файл:** `server/modules/multipass/passes/design-component-iteration-from-json/index.js:84-94`
+
+**Промпт:** (аналогичен 2.2)
+
+---
+
+### 2.12 Design Component (Iteration from JSON) - User Prompt
+
+**Назначение:** Инструктирует LLM проанализировать JSON данные и создать дизайн обновлений для существующего компонента.
+
+**Файл:** `server/modules/multipass/passes/design-component-iteration-from-json/index.js:94-107`
+
+**Переменные:**
+- `${req.query.component.name}` - Название компонента
+- `${req.query.component.description}` - Исходное описание
+- `json_query` - JSON объект с новыми данными
+
+**Промпт:**
+```
+Here is the current component data :
+
+-----
+
+- Component name : ${req.query.component.name}
+- Component description : `${req.query.component.description}`
+
+-----
+
+- New component updates query :
+${json_query}
+
+- The provided user query is an object on which the new web component update is based
+- Look at all the provided data, and come up with an updated web component version that would be relevant for the data
+- Your task is to be highly creative, analytical and insightful, in order to design an updated version of the described web component that is relevant to the newly provided data
+- Take a deep breathe, and think of a new version of the described web component that would be relevant to provided object
+- Design the new version of the ${req.query.framework} web component task for the user as the creative genius you are
+```
+
+---
