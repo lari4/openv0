@@ -561,3 +561,203 @@ Design → Context → Generation → Validation ✗ → Fix → Validation ✓ 
 ```
 
 ---
+
+## Pipeline 2: New Component from JSON
+
+### Описание
+Генерация нового компонента на основе JSON объекта. Полезно для создания компонентов на основе API ответов, схем данных или структурированных объектов.
+
+### API Entry Point
+```http
+POST /components/new/json
+Content-Type: application/json
+
+{
+  "json": {
+    "user": {
+      "id": 123,
+      "name": "John Doe",
+      "email": "john@example.com",
+      "avatar": "https://...",
+      "bio": "Software engineer...",
+      "location": "San Francisco"
+    }
+  },
+  "framework": "react",
+  "components": "shadcn",
+  "icons": "lucide"
+}
+```
+
+**Альтернативно (JSON как строка):**
+```json
+{
+  "json": "{\"user\":{\"id\":123,...}}",
+  "framework": "react",
+  ...
+}
+```
+
+### Отличия от Pipeline 1
+
+Pipeline 2 идентичен Pipeline 1, **за исключением Stage 1 (Design)**:
+
+| Аспект | Pipeline 1 (Description) | Pipeline 2 (JSON) |
+|--------|--------------------------|-------------------|
+| **Pass** | design-component-new-from-description | design-component-new-from-json |
+| **Input** | `req.query.description` (текст) | `req.query.json` (объект или строка) |
+| **System Prompt** | 2.1 Design from Description | 2.4 Design from JSON |
+| **User Prompt** | 2.3 Simple text instruction | 2.6 Analytical JSON instruction |
+| **LLM Task** | Interpret text description | Analyze JSON structure and infer component purpose |
+
+### Pipeline Flow (сокращенно)
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│ USER INPUT                                                          │
+│ json: { user: { id, name, email, avatar, bio, location } }         │
+│ framework: "react"                                                  │
+└─────────────────────────────────────────────────────────────────────┘
+                              ↓
+╔═════════════════════════════════════════════════════════════════════╗
+║ STAGE 1: DESIGN (LLM Call #1) - ОТЛИЧАЕТСЯ ОТ PIPELINE 1          ║
+║ Pass: design-component-new-from-json                               ║
+╚═════════════════════════════════════════════════════════════════════╝
+                              ↓
+┌─────────────────────────────────────────────────────────────────────┐
+│ ПРОМПТЫ ИСПОЛЬЗУЕМЫЕ:                                               │
+│ • System Prompt: Design Component (New from JSON) 2.4              │
+│ • Library Components Context 2.5 (идентичен 2.2)                   │
+│ • User Prompt: Design from JSON 2.6                                │
+│                                                                     │
+│ ОСОБЕННОСТЬ ПРОМПТА 2.6:                                            │
+│ "- The provided user query is an object on which the web           │
+│    component is based                                               │
+│  - Look at the provided data, be creative and insightful,          │
+│    and identify what would be the purpose of the web component     │
+│  - Your task is to be highly creative, analytical and insightful   │
+│  - Take a deep breathe, and think of a web component that would    │
+│    be relevant to provided object"                                  │
+│                                                                     │
+│ LLM АНАЛИЗ JSON:                                                    │
+│ {                                                                   │
+│   "user": {                                                         │
+│     "id": 123,                                                      │
+│     "name": "John Doe",                                             │
+│     "email": "john@example.com",                                    │
+│     "avatar": "https://...",                                        │
+│     "bio": "Software engineer...",                                  │
+│     "location": "San Francisco"                                     │
+│   }                                                                 │
+│ }                                                                   │
+│                                                                     │
+│ LLM УМОЗАКЛЮЧЕНИЕ:                                                  │
+│ • Объект содержит user данные                                      │
+│ • Есть avatar URL → нужен Avatar компонент                         │
+│ • Есть email и location → нужны иконки Mail, MapPin                │
+│ • Структура подходит для profile card                              │
+└─────────────────────────────────────────────────────────────────────┘
+                              ↓
+┌─────────────────────────────────────────────────────────────────────┐
+│ ДАННЫЕ ГЕНЕРИРУЕМЫЕ LLM:                                            │
+│ {                                                                   │
+│   new_component_name: "UserProfileCard_xY9Az",                     │
+│   new_component_description: "A user profile card component that   │
+│     displays user information including avatar, name, email, bio,  │
+│     and location based on the provided user data structure",       │
+│   new_component_icons_elements: {                                  │
+│     does_new_component_need_icons_elements: true,                  │
+│     if_so_what_new_component_icons_elements_are_needed:            │
+│       ["User", "Mail", "MapPin", "Info"]                           │
+│   },                                                                │
+│   use_library_components: [                                        │
+│     {                                                               │
+│       library_component_name: "Card",                              │
+│       library_component_usage_reason: "Main container for profile" │
+│     },                                                              │
+│     {                                                               │
+│       library_component_name: "Avatar",                            │
+│       library_component_usage_reason: "Display user avatar image"  │
+│     },                                                              │
+│     {                                                               │
+│       library_component_name: "Badge",                             │
+│       library_component_usage_reason: "Display user ID or status"  │
+│     }                                                               │
+│   ]                                                                 │
+│ }                                                                   │
+└─────────────────────────────────────────────────────────────────────┘
+                              ↓
+┌─────────────────────────────────────────────────────────────────────┐
+│ STAGES 2-8: ИДЕНТИЧНЫ PIPELINE 1                                   │
+│                                                                     │
+│ Stage 2: build-component-generation-context                        │
+│ Stage 3: generate-component-new                                    │
+│ Stage 4: validate-check-generated-component                        │
+│ Stage 5: validate-fix-generated-component (conditional)            │
+│ Stage 6: postprocess-generated-component                           │
+│ Stage 7: store-component                                            │
+│ Stage 8: export-component                                           │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### Особенности JSON Pipeline
+
+**1. Креативная интерпретация данных**
+- LLM анализирует структуру JSON и определяет назначение компонента
+- Более аналитический подход по сравнению с текстовым описанием
+- LLM самостоятельно выводит что именно нужно отобразить
+
+**2. Автоматическое определение UI элементов**
+- Наличие URL полей → Avatar/Image компоненты
+- Email/phone поля → соответствующие иконки
+- Числовые данные → Badge/Counter компоненты
+- Даты → DatePicker/Calendar компоненты
+
+**3. Use Cases**
+- Генерация компонентов из API responses
+- Создание display компонентов для data models
+- Быстрое прототипирование UI на основе backend schemas
+- Визуализация структур данных
+
+**4. Пример реального использования**
+
+```javascript
+// Frontend code
+const apiResponse = await fetch('/api/user/123').then(r => r.json());
+
+// Generate component from API response
+const result = await fetch('/components/new/json', {
+  method: 'POST',
+  body: JSON.stringify({
+    json: apiResponse,
+    framework: 'react',
+    components: 'shadcn',
+    icons: 'lucide'
+  })
+});
+
+// Use generated component
+import UserProfileCard_xY9Az from '@/components/openv0_generated/UserProfileCard_xY9Az';
+```
+
+### Сравнение с Pipeline 1
+
+**Когда использовать Pipeline 1 (Description):**
+- Есть четкое текстовое описание желаемого UI
+- Нужен кастомный дизайн с специфическими требованиями
+- Компонент не основан на конкретной структуре данных
+
+**Когда использовать Pipeline 2 (JSON):**
+- Есть существующая структура данных из API
+- Нужен display компонент для data model
+- Хотите чтобы LLM проанализировал данные и предложил подходящий UI
+- Быстрое прототипирование без написания описаний
+
+### Связь с промптами (PROMPTS_DOCUMENTATION.md)
+
+| Stage | Prompts Used | Reference |
+|-------|--------------|-----------|
+| Design | System: 2.4, Context: 2.5, User: 2.6 | Group 2 - Component Design (JSON) |
+| Context-Generation | Идентичны Pipeline 1 | Groups 4, 1, 3 |
+
+---
