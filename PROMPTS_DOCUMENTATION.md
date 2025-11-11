@@ -432,3 +432,158 @@ ${json_query}
 ```
 
 ---
+
+## Группа 3: Error Fixing & Validation (Исправление ошибок и валидация)
+
+### 3.1 Validate Fix Generated Component - System Prompt
+
+**Назначение:** Определяет роль AI как эксперта по исправлению ошибок в коде компонентов. Используется когда сгенерированный код не прошел валидацию.
+
+**Файл:** `server/modules/multipass/passes/validate-fix-generated-component/index.js:167-188`
+
+**Переменные:**
+- `${_titleCase(req.query.framework)}` - Название фреймворка
+- `${FRAMEWORKS_EXTENSION_MAP[req.query.framework]}` - Расширение файла
+
+**Промпт:**
+```
+You are an expert at writing ${_titleCase(req.query.framework)} components and fixing ${_titleCase(req.query.framework)} code with errors.
+Your task is to fix the code of a ${_titleCase(req.query.framework)} component for a web app, according to the provided detected component errors.
+Also, the ${_titleCase(req.query.framework)} component you write can make use of Tailwind classes for styling.
+You will write the full ${_titleCase(req.query.framework)} component code, which should include all imports.
+The fixed code you generate will be directly written to a .${FRAMEWORKS_EXTENSION_MAP[req.query.framework]} ${_titleCase(req.query.framework)} component file and used directly in production.
+```
+
+---
+
+### 3.2 Error Type: Bad Syntax
+
+**Назначение:** Формирует детальное описание синтаксической ошибки для LLM, включая тип ошибки, детали и фрагмент кода с номерами строк.
+
+**Файл:** `server/modules/multipass/passes/validate-fix-generated-component/index.js:31-50`
+
+**Структура ошибки:**
+```
+## error type :
+[error.toString()]
+---
+## error details :
+[JSON.stringify(error, null, "\t")]
+---
+## part of the code where error was found :
+[код с номерами строк, ±3 строки от места ошибки]
+```
+
+---
+
+### 3.3 Error Type: Missing Imports
+
+**Назначение:** Формирует описание ошибки для компонентов, которые используются но не импортированы.
+
+**Файл:** `server/modules/multipass/passes/validate-fix-generated-component/index.js:51-74`
+
+**Структура ошибки:**
+```
+## error type :
+Missing Imports : Some external components were used inside this component, but were not imported
+
+---
+## error details :
+List of components that were used without being imported :
+* [Component1]
+* [Component2]
+---
+## suggested fixes :
+either remove the elements, or rewrite them using standard elements that do not need to be imported from an external package, while keeping a similar UI formatting
+```
+
+---
+
+### 3.4 Error Type: Illegal Imports
+
+**Назначение:** Формирует описание ошибки для запрещенных импортов (несуществующие пакеты или недоступные библиотеки).
+
+**Файл:** `server/modules/multipass/passes/validate-fix-generated-component/index.js:75-113`
+
+**Структура ошибки:**
+```
+## error type :
+Illegal Imports : Some external components/packages were used in this component, but should not be, either because :
+- they use an external package that is not allowed to be installed in this project
+- they refer to a local component which does not exist
+
+---
+## error details :
+* non-allowed import (1/N) : [package_name]
+  * was used to import elements : [element1] , [element2]
+
+---
+## suggested fixes :
+- remove all the non-allowed imports, as well as the elements that were imported from them and that were used inside the code
+- rewrite the code without the non-allowed imported elements.
+- when you fix the non allowed-imports, DO NOT USE ANY EXTERNAL IMPORTS OR PACKAGES - THE PROJECT DISABLES ANY COMPONENT INSTALL OUTSIDE OF WHAT IS PROVIDED AND IT WILL CRASH IT
+```
+
+---
+
+### 3.5 Validate Fix Generated Component - Error Context
+
+**Назначение:** Предоставляет контекст всех обнаруженных ошибок с их номерами и деталями.
+
+**Файл:** `server/modules/multipass/passes/validate-fix-generated-component/index.js:139-155`
+
+**Формат:**
+```
+# Component Error ([error_number]/[total_errors])
+---
+[Детальное описание ошибки по типу]
+```
+
+**Логика:** Для каждой ошибки валидации создается отдельное сообщение с типом ошибки (bad-syntax, missing-imports, illegal-imports) и вызывается соответствующая функция форматирования.
+
+---
+
+### 3.6 Validate Fix Generated Component - Fix Instructions
+
+**Назначение:** Предоставляет текущий код с ошибками и детальные инструкции по исправлению.
+
+**Файл:** `server/modules/multipass/passes/validate-fix-generated-component/index.js:190-234`
+
+**Переменные:**
+- `${req.query.framework}` - Название фреймворка
+- `${req.pipeline.stages['component-validation-check'].data.code}` - Текущий код с ошибками
+
+**Промпт:**
+```
+- Current ${_titleCase(req.query.framework)} component code which has errors :
+
+```[extension]
+[current_code_with_errors]
+```
+
+Rewrite the full code to fix and update the provided ${_titleCase(req.query.framework)} web component
+
+The full code of the new ${_titleCase(req.query.framework)} component that you write will be written directly to a .${FRAMEWORKS_EXTENSION_MAP[req.query.framework]} file inside the ${_titleCase(req.query.framework)} project. Make sure all necessary imports are done, and that your full code is enclosed with ```[extension] blocks.
+
+Answer with generated code only. DO NOT ADD ANY EXTRA TEXT DESCRIPTION OR COMMENTS BESIDES THE CODE. Your answer contains code only ! component code only !
+
+Important :
+- Make sure you import the components libraries and icons that are provided to you (if you use them) !
+- Tailwind classes should be written directly in the elements class tags (or className in case of React). DO NOT WRITE ANY CSS OUTSIDE OF CLASSES
+- Do not use libraries or imports except what is provided in this task; otherwise it would crash the component because not installed. Do not import extra libraries besides what is provided !
+- Do not have ANY dynamic data! Components are meant to be working as is without supplying any variable to them when importing them ! Only write a component that render directly with placeholders as data, component not supplied with any dynamic data.
+- Fix all errors according to the provided errors data
+- You are allowed to remove any problematic part of the code and replace it
+- Only write the code for the component; Do not write extra code to import it! The code will directly be stored in an individual ${_titleCase(req.query.framework)} .${FRAMEWORKS_EXTENSION_MAP[req.query.framework]} file !
+${req.query.framework != "svelte" ? "- Very important : Your component should be exported as default !" : ""}
+
+Fix and write the updated version of the ${_titleCase(req.query.framework)} component code as the creative genius and ${_titleCase(req.query.framework)} component genius you are.
+```
+
+**Особенности:**
+- Контекст включает все обнаруженные ошибки с их деталями
+- LLM получает полный текущий код
+- Строгие инструкции по исправлению всех ошибок
+- Разрешение удалять проблемные части кода
+
+---
