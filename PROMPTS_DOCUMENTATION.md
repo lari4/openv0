@@ -587,3 +587,143 @@ Fix and write the updated version of the ${_titleCase(req.query.framework)} comp
 - Разрешение удалять проблемные части кода
 
 ---
+
+## Группа 4: Context Building (Построение контекста)
+
+### 4.1 Build Component Generation Context - Library Components
+
+**Назначение:** Предоставляет подробные примеры использования библиотечных компонентов, включая импорты, примеры использования и полный код. Этот контекст помогает LLM правильно использовать готовые UI компоненты.
+
+**Файл:** `server/modules/multipass/passes/build-component-generation-context/index.js:90-130`
+
+**Логика формирования:**
+- Для каждого предложенного компонента из дизайна извлекаются примеры
+- Примеры ограничиваются по токенам (из env: `PASS__CONTEXT__COMPONENTS_LIBRARY_EXAMPLES__TOKEN_LIMIT`)
+- Выбираются случайные примеры до достижения лимита токенов
+
+**Переменные:**
+- `${_titleCase(req.query.framework)}` - Название фреймворка
+- `${e.name}` - Название библиотечного компонента
+- `${e.description}` - Описание компонента
+- `${design_task.components[idx].usage}` - Предложенное использование из дизайна
+- `${component_ext}` - Расширение файла
+
+**Промпт (для каждого библиотечного компонента):**
+```
+Library components can be used while making the new ${_titleCase(req.query.framework)} component
+
+Suggested library component (${idx + 1}/${total_components}) : ${component_name} - ${component_description}
+Suggested usage : ${usage_reason_from_design}
+
+
+# ${component_name} can be imported into the new component like this:
+```[extension]
+[import code example]
+```
+
+---
+
+# examples of how ${component_name} can be used inside the new component:
+```[extension]
+[usage example 1]
+```
+
+```[extension]
+[usage example 2]
+```
+
+---
+
+# full code examples of ${_titleCase(req.query.framework)} components that use ${component_name} :
+```[source_type]
+[full example code 1]
+```
+
+```[source_type]
+[full example code 2]
+```
+```
+
+**Особенности:**
+- Динамическая загрузка примеров с ограничением токенов
+- Случайный выбор примеров для разнообразия
+- Полные примеры кода с импортами
+- Контекстная информация о том, зачем использовать компонент
+
+---
+
+### 4.2 Build Component Generation Context - Icons
+
+**Назначение:** Предоставляет информацию о доступных иконках из библиотеки (Lucide Icons), с примерами импорта и использования.
+
+**Файл:** `server/modules/multipass/passes/build-component-generation-context/index.js:132-166`
+
+**Условие:** Промпт добавляется только если дизайн предлагает использовать иконки (`retrieved.icons.icons.length > 0`)
+
+**Переменные:**
+- `${component_ext}` - Расширение файла
+- `${retrieved.icons.import}` - Путь для импорта иконок (например, "lucide-react")
+- `${retrieved.icons.icons}` - Массив доступных иконок
+
+**Промпт:**
+```
+Icon elements can optionally be used when making the React component.
+
+---
+
+# example: importing icons in the component (only import the ones you need) :
+
+```[extension]
+import { [Icon1] , [Icon2] , [Icon3] } from "[icons_library_path]";
+```
+
+# example: using an icon inside the component :
+
+```[extension]
+<[FirstIcon] className="h-4 w-4" />
+```
+
+---
+
+
+Here are some available icons that might be relevant to the component you are making. You can choose from them if relevant :
+
+```
+- [IconName1] , [IconName2] , [IconName3]
+- [IconName4] , [IconName5]
+- ...
+```
+```
+
+**Особенности:**
+- Список иконок сгруппирован по релевантности (семантические группы)
+- Примеры импорта и использования
+- Опциональный характер - иконки используются только если релевантны
+
+---
+
+### 4.3 Context Token Management
+
+**Назначение:** Управление лимитами токенов для примеров, чтобы не превысить контекстное окно модели.
+
+**Файл:** `server/modules/multipass/passes/build-component-generation-context/index.js:53-86`
+
+**Алгоритм:**
+1. Получить лимит токенов из переменной окружения `PASS__CONTEXT__COMPONENTS_LIBRARY_EXAMPLES__TOKEN_LIMIT`
+2. Для каждого библиотечного компонента:
+   - Взять все доступные примеры
+   - Случайным образом выбирать примеры
+   - Подсчитывать токены для каждого примера
+   - Добавлять примеры пока не достигнут лимит
+3. Использовать библиотеку `tiktoken` для точного подсчета токенов (encoding: `cl100k_base`)
+
+**Конфигурация:**
+```javascript
+const _tokens_limit = parseInt(
+  process.env.PASS__CONTEXT__COMPONENTS_LIBRARY_EXAMPLES__TOKEN_LIMIT
+);
+```
+
+**Значение по умолчанию:** 500-600 токенов на компонент (настраивается)
+
+---
