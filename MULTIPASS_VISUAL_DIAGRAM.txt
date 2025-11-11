@@ -1,0 +1,211 @@
+╔════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
+║                           OPENV0 MULTIPASS ARCHITECTURE - COMPLETE FLOW DIAGRAM                                                                                        ║
+╚════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ API ENTRY POINTS (server/api.js)                                                                                                                                   │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                                                                                                      │
+│   POST /components/new/description      POST /components/new/json         POST /components/iterate/description                                                  │
+│   {description, framework, ...}    +    {json, framework, ...}      +     {description, component, framework, ...}                                               │
+│           ↓                               ↓                                         ↓                                                                            │
+│   multipass.preset(                  multipass.preset(                    multipass.preset(                                                                       │
+│     preset:                            preset:                             preset:                                                                               │
+│     "componentNew_description"        "componentNew_json"                 "componentIterate_description")                                                         │
+│   )                                  )                                                                                                                            │
+│                                                                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+                                                           ↓
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ORCHESTRATOR: multipass.run(req)  - Executes passes sequentially with cumulative pipeline state                                                                    │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                                                                                                      │
+│  execution_multipass = {                                                                                                                                           │
+│    passes: { [passName]: {index, response} },                                                                                                                     │
+│    stages: { [stageType]: {success, data} }                                                                                                                       │
+│  }                                                                                                                                                                  │
+│                                                                                                                                                                      │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐  │
+│  │ PHASE 1: DESIGN (Decision & Planning)                                                                                                               [LLM 1]   │  │
+│  ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤  │
+│  │                                                                                                                                                                  │  │
+│  │  Pass 1: design-component-[new|iteration]-from-[description|json]                                                                                            │  │
+│  │  ├─ INPUT: req.query.description or req.query.json (+ component for iteration)                                                                              │  │
+│  │  ├─ LLM TASK: Generate design schema via function calling                                                                                                  │  │
+│  │  ├─ STREAM: Outputs design decision JSON to frontend                                                                                                        │  │
+│  │  └─ OUTPUT: stage["component-design-task"] = {                                                                                                             │  │
+│  │      name: "ComponentName_XXXXX",                                                                                                                           │  │
+│  │      description: { user: "...", llm: "..." },                                                                                                             │  │
+│  │      icons: ["icon1", "icon2"] | false,                                                                                                                   │  │
+│  │      components: [{name, usage}] | false                                                                                                                  │  │
+│  │    }                                                                                                                                                         │  │
+│  │                                                                                                                                                              │  │
+│  └─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘  │
+│                                                        ↓                                                                                                           │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐  │
+│  │ PHASE 2: CONTEXT (Knowledge Retrieval)                                                                                                           [No LLM]   │  │
+│  ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤  │
+│  │                                                                                                                                                                  │  │
+│  │  Pass 2: build-component-generation-context                                                                                                                  │  │
+│  │  ├─ INPUT: stage["component-design-task"]                                                                                                                   │  │
+│  │  ├─ READS: /library/components/{framework}/{components}/dump.json (component examples)                                                                      │  │
+│  │  ├─ READS: /library/icons/{icons}/metadata.json (icon definitions)                                                                                         │  │
+│  │  ├─ RAG: Retrieves examples, docs, import statements (token-limited)                                                                                        │  │
+│  │  └─ OUTPUT: stage["component-design-context"] = [                                                                                                          │  │
+│  │      { role: "user", content: "Library component 1 with examples..." },                                                                                    │  │
+│  │      { role: "user", content: "Library component 2 with examples..." },                                                                                    │  │
+│  │      { role: "user", content: "Icons available..." }                                                                                                       │  │
+│  │    ]                                                                                                                                                         │  │
+│  │                                                                                                                                                              │  │
+│  └─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘  │
+│                                                        ↓                                                                                                           │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐  │
+│  │ PHASE 3: GENERATION (Code Creation)                                                                                                              [LLM 2]   │  │
+│  ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤  │
+│  │                                                                                                                                                                  │  │
+│  │  Pass 3: generate-component-[new|iteration]                                                                                                                  │  │
+│  │  ├─ INPUT: stage["component-design-task"] + stage["component-design-context"]                                                                               │  │
+│  │  ├─ LLM TASK: Write full component code with constraints:                                                                                                  │  │
+│  │  │  • Tailwind-only styling (no external CSS)                                                                                                              │  │
+│  │  │  • No dynamic data/props (static placeholders)                                                                                                          │  │
+│  │  │  • Only approved imports                                                                                                                                │  │
+│  │  │  • Default export (React/Next)                                                                                                                         │  │
+│  │  │  • "use client" declarations (React/Next)                                                                                                              │  │
+│  │  ├─ STREAM: Outputs generated code to frontend                                                                                                             │  │
+│  │  ├─ CODE EXTRACTION: Parses ```tsx / ```svelte code blocks                                                                                                │  │
+│  │  └─ OUTPUT: stage["component-code"] = "export default function Button() { ... }"                                                                           │  │
+│  │                                                                                                                                                              │  │
+│  └─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘  │
+│                                                        ↓                                                                                                           │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐  │
+│  │ PHASE 4: VALIDATION (Quality Assurance)                                                                                                        [LLM 3 opt]   │  │
+│  ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤  │
+│  │                                                                                                                                                                  │  │
+│  │  Pass 4: validate-check-generated-component (Static Analysis)                                                                                               │  │
+│  │  ├─ INPUT: stage["component-code"]                                                                                                                         │  │
+│  │  ├─ CHECKS:                                                                                                                                                 │  │
+│  │  │  1. Import cleanup → remove unused imports (import-fixer)                                                                                              │  │
+│  │  │  2. "use client" → add if missing (React/Next)                                                                                                         │  │
+│  │  │  3. Svelte conversion → pseudo-React back to Svelte                                                                                                   │  │
+│  │  │  4. Babel AST parse → check syntax (React/Next)                                                                                                       │  │
+│  │  │  5. Missing imports → check all JSX elements imported                                                                                                 │  │
+│  │  │  6. Illegal imports → check against whitelist:                                                                                                        │  │
+│  │  │      • General: axios, zod, date-fns                                                                                                                 │  │
+│  │  │      • Framework: react, next, formik, yup                                                                                                           │  │
+│  │  │      • Components: from library metadata                                                                                                             │  │
+│  │  │      • Icons: from icons metadata                                                                                                                    │  │
+│  │  ├─ ERROR TYPES: bad-syntax | missing-imports | illegal-imports                                                                                           │  │
+│  │  └─ OUTPUT: stage["component-validation-check"] = {                                                                                                       │  │
+│  │      success: true|false,                                                                                                                                 │  │
+│  │      validation_errors: [{error, data}],                                                                                                                │  │
+│  │      code: "cleaned code with fixed imports"                                                                                                              │  │
+│  │    }                                                                                                                                                         │  │
+│  │                                                                                                                                                              │  │
+│  │  Pass 5: validate-fix-generated-component (Error Recovery)                                                                                                  │  │
+│  │  ├─ INPUT: stage["component-validation-check"]                                                                                                            │  │
+│  │  ├─ IF VALIDATION PASSED:                                                                                                                                 │  │
+│  │  │  └─ Pass through stage data                                                                                                                            │  │
+│  │  ├─ IF VALIDATION FAILED:                                                                                                                                 │  │
+│  │  │  1. Format errors for LLM (error_badSyntax, error_missingImports, error_illegalImports)                                                               │  │
+│  │  │  2. Call LLM to fix code (LLM 3)                                                                                                                      │  │
+│  │  │  3. Re-run validation check on fixed code                                                                                                            │  │
+│  │  │  4. Return validation result                                                                                                                          │  │
+│  │  ├─ STREAM: Outputs fixed code to frontend (if LLM called)                                                                                                │  │
+│  │  └─ OUTPUT: stage["component-validation-fix"] = {                                                                                                         │  │
+│  │      success: true|false,                                                                                                                                │  │
+│  │      validation_errors: [],                                                                                                                             │  │
+│  │      code: "fixed code or pass-through"                                                                                                                  │  │
+│  │    }                                                                                                                                                         │  │
+│  │                                                                                                                                                              │  │
+│  └─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘  │
+│                                                        ↓                                                                                                           │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐  │
+│  │ PHASE 5: POST-PROCESSING (Future Enhancements)                                                                                                             │  │
+│  ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤  │
+│  │                                                                                                                                                                  │  │
+│  │  Pass 6: postprocess-generated-component                                                                                                                    │  │
+│  │  ├─ INPUT: stage["component-validation-fix"]                                                                                                              │  │
+│  │  ├─ CURRENT: Simple pass-through                                                                                                                          │  │
+│  │  ├─ FUTURE: Code transforms, optimizations, formatting                                                                                                   │  │
+│  │  └─ OUTPUT: stage["component"] = {                                                                                                                        │  │
+│  │      version: "1731345600000" (timestamp),                                                                                                               │  │
+│  │      code: "final component code"                                                                                                                        │  │
+│  │    }                                                                                                                                                         │  │
+│  │                                                                                                                                                              │  │
+│  └─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘  │
+│                                    ↓                                                                                  ↓                                           │
+│  ┌───────────────────────────────────────────────────┐                                      ┌──────────────────────────────────────────────┐                      │
+│  │ PHASE 6a: STORAGE (Database Persistence)        │                                      │ PHASE 6b: EXPORT (Filesystem Output)       │                      │
+│  ├───────────────────────────────────────────────────┤                                      ├──────────────────────────────────────────────┤                      │
+│  │                                                   │                                      │                                              │                      │
+│  │ Pass 7: store-component                         │                                      │ Pass 8: export-component                     │                      │
+│  │ ├─ INPUT: stage["component"]                    │                                      │ ├─ INPUT: stage["component"]                │                      │
+│  │ ├─ READS: stage["component-design-task"]        │                                      │ ├─ READS: stage["component-design-task"]    │                      │
+│  │ ├─ IF success=true:                             │                                      │ ├─ DYNAMIC REQUIRE:                         │                      │
+│  │ │  └─ Write to Component table                  │                                      │ │  export_react.js (React/Next)            │                      │
+│  │ ├─ IF success=false:                            │                                      │ │  export_svelte.js (Svelte)              │                      │
+│  │ │  └─ Write to Fail table                       │                                      │ ├─ EXPORT PATHS:                            │                      │
+│  │ ├─ DATABASE FIELDS:                             │                                      │ │  React/Next: src/components/             │                      │
+│  │ │  name, version, description, framework,      │                                      │ │  Svelte: src/lib/openv0_generated/       │                      │
+│  │ │  components, icons, code, query, logs        │                                      │ ├─ FILENAME: {Name}_{version}.{tsx|svelte} │                      │
+│  │ └─ OUTPUT: stage["component-stored"] = {        │                                      │ ├─ DIRECTORY: openv0_generated/{Name}/     │                      │
+│  │    success: true|false,                         │                                      │ └─ OUTPUT: stage["component-export"] = {   │                      │
+│  │    id: databaseId                               │                                      │    success: true|false,                    │                      │
+│  │  }                                              │                                      │    exported: filepath                      │                      │
+│  │                                                   │                                      │  }                                           │                      │
+│  └───────────────────────────────────────────────────┘                                      │                                              │                      │
+│                                                                                            └──────────────────────────────────────────────┘                      │
+│                                                                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+                                            KEY PIPELINE STATE OBJECTS
+                                            
+    Pass 1          Pass 2                          Pass 3             Pass 4              Pass 5              Pass 6          Pass 7          Pass 8
+       │               │                               │                 │                  │                   │               │               │
+       ↓               ↓                               ↓                 ↓                  ↓                   ↓               ↓               ↓
+    
+ component-         component-                   component-         component-          component-         component       component-      component-
+ design-task        design-context                code               validation-         validation-        [{}]            stored          export
+                                                                      check               fix                                 [{}]            [{}]
+                                                                      [{}]                [{}]
+                                                                      
+ name               [{role,                      string (code)      {errors:[],         {errors:[],        {version,       {id}            {exported:
+ description{}      content}]                                        code}               code}               code}                           path}
+ icons[]
+ components[]
+
+
+═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+                                    FRAMEWORK-SPECIFIC BEHAVIORS
+                                    
+React/Next                                      Svelte
+├─ Validation: Full (Babel AST)                  ├─ Validation: Limited (custom)
+├─ Extension: .tsx                              ├─ Extension: .svelte
+├─ Export: src/components/openv0_generated/     ├─ Export: src/lib/openv0_generated/
+├─ Requires: "use client" directive             └─ No: "use client" directive
+└─ Default export: Required                     
+
+═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+                                    ERROR RECOVERY FLOW
+                                    
+  Pass 4: Validation Failed
+         ↓
+  Pass 5: LLM Attempts Fix
+         ↓
+      ┌──┴──┐
+      ↓     ↓
+    Success Failure
+      ↓     ↓
+    Continue │
+            ↓
+      Pass to storage with success=false
+            ↓
+      Store to Fail table (for debugging)
+            ↓
+      Still export (for review)
+
+═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
