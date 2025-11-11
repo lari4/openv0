@@ -727,3 +727,285 @@ const _tokens_limit = parseInt(
 **Значение по умолчанию:** 500-600 токенов на компонент (настраивается)
 
 ---
+
+## Группа 5: Structured Outputs & Configuration (Структурированные выходы и конфигурация)
+
+### 5.1 Component Design Schema (Function Calling)
+
+**Назначение:** Определяет структуру JSON-ответа для фазы проектирования компонента. Используется OpenAI Function Calling для получения структурированных данных от LLM.
+
+**Файл:** `server/modules/multipass/passes/design-component-*/index.js` (все дизайн-пассы)
+
+**JSON Schema:**
+```javascript
+{
+  new_component_name: {
+    type: String,
+    required: true
+  },
+  new_component_description: {
+    type: String,
+    required: true,
+    description: "Write a description for the ${framework} component design task based on the user query. Stick strictly to what the user wants in their request - do not go off track"
+  },
+  new_component_icons_elements: {
+    does_new_component_need_icons_elements: {
+      type: Boolean,
+      required: true
+    },
+    if_so_what_new_component_icons_elements_are_needed: [{
+      type: String
+    }]
+  },
+  use_library_components: [{
+    library_component_name: {
+      type: String,
+      enum: [/* список доступных компонентов из библиотеки */]
+    },
+    library_component_usage_reason: String
+  }]
+}
+```
+
+**Function Definition:**
+```javascript
+{
+  name: "design_new_component_api",
+  description: "generate the required design details to create a new component",
+  parameters: Schema(components_schema).jsonSchema()
+}
+```
+
+**Пример ответа LLM:**
+```json
+{
+  "new_component_name": "UserProfileCard",
+  "new_component_description": "A user profile card component displaying avatar, name, email, and bio information with a clean, modern design",
+  "new_component_icons_elements": {
+    "does_new_component_need_icons_elements": true,
+    "if_so_what_new_component_icons_elements_are_needed": ["User", "Mail", "MapPin"]
+  },
+  "use_library_components": [
+    {
+      "library_component_name": "Card",
+      "library_component_usage_reason": "To provide a clean container for the profile information"
+    },
+    {
+      "library_component_name": "Avatar",
+      "library_component_usage_reason": "To display the user's profile picture"
+    }
+  ]
+}
+```
+
+---
+
+### 5.2 Component Update Schema (Function Calling)
+
+**Назначение:** Схема для итераций компонентов - аналогична дизайну нового компонента, но для обновлений.
+
+**Файл:** `server/modules/multipass/passes/design-component-iteration-*/index.js`
+
+**JSON Schema:**
+```javascript
+{
+  component_update_description: {
+    type: String,
+    required: true,
+    description: "Write a description for the ${framework} component update design task based on the user query. Stick strictly to what the user wants in their request - do not go off track"
+  },
+  component_update_icons_elements: {
+    does_component_update_need_icons_elements: {
+      type: Boolean,
+      required: true
+    },
+    if_so_what_component_update_icons_elements_are_needed: [{
+      type: String
+    }]
+  },
+  use_library_components: [{
+    library_component_name: {
+      type: String,
+      enum: [/* список доступных компонентов */]
+    },
+    library_component_usage_reason: String
+  }]
+}
+```
+
+---
+
+### 5.3 Environment Configuration
+
+**Назначение:** Конфигурационные переменные окружения, управляющие поведением AI промптов и пайплайна.
+
+**Переменные окружения:**
+
+#### AI Model Configuration
+```bash
+# Основная модель OpenAI для всех операций
+OPENAI_MODEL=gpt-4
+
+# API ключ OpenAI
+OPENAI_API_KEY=sk-...
+```
+
+#### Context Management
+```bash
+# Лимит токенов для примеров библиотечных компонентов (на каждый компонент)
+PASS__CONTEXT__COMPONENTS_LIBRARY_EXAMPLES__TOKEN_LIMIT=600
+```
+
+#### Framework Configuration
+```javascript
+// Карта расширений файлов для фреймворков
+const FRAMEWORKS_EXTENSION_MAP = {
+  react: 'tsx',
+  next: 'tsx',
+  svelte: 'svelte'
+};
+
+// Разрешенные импорты для каждого фреймворка
+const ALLOWED_IMPORTS = {
+  next: ['react', 'next', 'formik', 'yup'],
+  react: ['react', 'formik', 'yup'],
+  svelte: ['svelte'],
+  general: ['axios', 'zod', 'date-fns']  // доступны для всех
+};
+```
+
+---
+
+### 5.4 Token Encoding
+
+**Назначение:** Точный подсчет токенов для управления контекстом и оптимизации промптов.
+
+**Библиотека:** `@dqbd/tiktoken`
+
+**Encoding:** `cl100k_base` (совместим с GPT-4 и GPT-3.5-turbo)
+
+**Использование:**
+```javascript
+const tiktoken = require("@dqbd/tiktoken");
+const tiktokenEncoder = tiktoken.get_encoding("cl100k_base");
+
+// Подсчет токенов
+const tokenCount = tiktokenEncoder.encode(text).length;
+```
+
+**Применение:**
+- Ограничение размера примеров библиотечных компонентов
+- Оптимизация контекста для предотвращения превышения лимитов
+- Мониторинг использования токенов в логах
+
+---
+
+### 5.5 Streaming Responses
+
+**Назначение:** Все запросы к LLM используют стриминг для улучшения пользовательского опыта.
+
+**Реализация:**
+```javascript
+const stream = await openai.chat.completions.create({
+  ...gptPrompt,
+  stream: true
+});
+
+for await (const part of stream) {
+  // Обработка частей ответа в реальном времени
+  process.stdout.write(part.choices[0]?.delta?.content || "");
+}
+```
+
+**Преимущества:**
+- Пользователь видит прогресс генерации
+- Быстрее воспринимаемое время ответа
+- Возможность прерывания длинных генераций
+
+---
+
+## Техники Prompt Engineering
+
+### Используемые техники:
+
+1. **Role Definition (Определение роли)**
+   - "You are an expert at writing [Framework] components"
+   - Устанавливает экспертный контекст
+
+2. **Creativity Encouragement (Поощрение креативности)**
+   - "as the creative genius you are"
+   - "Take a deep breath, and think of..."
+   - Поощряет более качественные и креативные решения
+
+3. **Strict Output Formatting (Строгое форматирование)**
+   - "Answer with generated code only. DO NOT ADD ANY EXTRA TEXT"
+   - "ONLY WRITE THE CODE !"
+   - Обеспечивает чистый вывод без комментариев
+
+4. **Constraint Listing (Список ограничений)**
+   - Множественные "DO NOT" утверждения
+   - Четкие правила по импортам, стилям, данным
+   - Предотвращает распространенные ошибки
+
+5. **Context-Aware Instructions (Контекстно-зависимые инструкции)**
+   - Специфичные для фреймворка правила
+   - Примеры кода с правильным форматом
+   - Адаптация под React/Next/Svelte
+
+6. **Error Context (Контекст ошибок)**
+   - Детальная информация об ошибках с номерами строк
+   - Предложения по исправлению
+   - Категоризация типов ошибок
+
+7. **Structured Output (Структурированный вывод)**
+   - OpenAI Function Calling с JSON Schema
+   - Валидация структуры ответа
+   - Типизированные данные
+
+8. **Token-Limited Examples (Ограниченные по токенам примеры)**
+   - Динамическая загрузка примеров
+   - Баланс между контекстом и лимитами
+   - Случайный выбор для разнообразия
+
+9. **Multi-Pass Architecture (Многопроходная архитектура)**
+   - Разбиение задачи на этапы: design → context → generate → validate → fix
+   - Каждый этап специализирован
+   - Композиция простых промптов в сложный пайплайн
+
+10. **Production Context (Продакшн контекст)**
+    - "Your generated code will be directly written to a file and used in production"
+    - Повышает ответственность модели за качество кода
+    - Мотивирует к написанию production-ready кода
+
+---
+
+## Сводная таблица промптов
+
+| Группа | Промпт | Тип | Назначение |
+|--------|--------|-----|-----------|
+| Generation | Generate Component (New) | System + User | Генерация нового компонента |
+| Generation | Generate Component (Iteration) | System + User | Обновление существующего компонента |
+| Design | Design from Description (New) | System + User | Проектирование из текста |
+| Design | Design from JSON (New) | System + User | Проектирование из JSON |
+| Design | Design from Description (Iteration) | System + User | Проектирование обновлений из текста |
+| Design | Design from JSON (Iteration) | System + User | Проектирование обновлений из JSON |
+| Validation | Validate Fix Component | System + User | Исправление ошибок валидации |
+| Context | Library Components Context | User | Примеры библиотечных компонентов |
+| Context | Icons Context | User | Доступные иконки |
+| Schema | Component Design Schema | Function | Структура дизайна компонента |
+| Schema | Component Update Schema | Function | Структура обновления компонента |
+
+**Всего: 19 промптов** (11 основных промптов + 3 типа ошибок + 2 схемы + контекстные промпты)
+
+---
+
+## Заключение
+
+Система промптов OpenV0 построена на принципах:
+- **Модульность**: Каждый промпт решает конкретную задачу
+- **Композируемость**: Промпты объединяются в пайплайны
+- **Специализация**: Разные промпты для разных фреймворков
+- **Качество**: Множественные уровни валидации и исправления
+- **Эффективность**: Управление токенами и стриминг
+
+Архитектура позволяет легко добавлять новые фреймворки, библиотеки компонентов и типы валидации без изменения core логики.
